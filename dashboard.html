@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BANDSCOPE — Live Traffic Oscilloscope</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0f0c;
+    --panel:#0f1712;
+    --grid:#1b2b22;
+    --amber:#ffb300;
+    --amber-dim:#7a5a10;
+    --green:#4cff8a;
+    --cyan:#39e6d0;
+    --red:#ff5c5c;
+    --text:#cfe6d8;
+    --text-dim:#5f7a6a;
+    --mono:'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:
+      radial-gradient(ellipse at 50% -10%, #12241a 0%, var(--bg) 55%);
+    color:var(--text);
+    font-family:var(--mono);
+  }
+  body{
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-attachment: fixed;
+    min-height:100vh;
+    padding:20px;
+  }
+  .wrap{max-width:1180px; margin:0 auto;}
+
+  header{
+    display:flex; align-items:flex-end; justify-content:space-between;
+    flex-wrap:wrap; gap:14px;
+    border-bottom:1px solid var(--grid);
+    padding-bottom:14px; margin-bottom:18px;
+  }
+  .brand{display:flex; align-items:baseline; gap:12px;}
+  .brand h1{
+    font-size:22px; letter-spacing:3px; margin:0;
+    color:var(--amber); text-shadow:0 0 10px rgba(255,179,0,.45);
+    font-weight:700;
+  }
+  .brand span{color:var(--text-dim); font-size:11px; letter-spacing:2px;}
+
+  .conn{display:flex; gap:8px; align-items:center; font-size:12px;}
+  .conn input{
+    background:#081008; border:1px solid var(--grid); color:var(--text);
+    font-family:var(--mono); font-size:12px; padding:6px 8px; border-radius:3px;
+    width:190px;
+  }
+  .conn button{
+    background:transparent; border:1px solid var(--amber-dim); color:var(--amber);
+    font-family:var(--mono); font-size:11px; letter-spacing:1px; padding:6px 12px;
+    border-radius:3px; cursor:pointer; text-transform:uppercase;
+  }
+  .conn button:hover{background:rgba(255,179,0,.1); border-color:var(--amber);}
+  .led{width:9px; height:9px; border-radius:50%; background:var(--red);
+       box-shadow:0 0 6px var(--red); flex:none;}
+  .led.live{background:var(--green); box-shadow:0 0 8px var(--green);}
+  .led.demo{background:var(--amber); box-shadow:0 0 8px var(--amber);}
+
+  .badge{
+    font-size:10px; letter-spacing:1px; padding:2px 7px; border-radius:2px;
+    border:1px solid var(--grid); color:var(--text-dim);
+  }
+  .badge.on{color:var(--amber); border-color:var(--amber-dim);}
+
+  .grid2{display:grid; grid-template-columns: 2.1fr 1fr; gap:16px;}
+  @media (max-width:820px){ .grid2{grid-template-columns:1fr;} }
+
+  .panel{
+    background:linear-gradient(180deg, rgba(255,255,255,.02), transparent 40%), var(--panel);
+    border:1px solid var(--grid); border-radius:6px; padding:14px 16px;
+    position:relative; overflow:hidden;
+  }
+  .panel h2{
+    margin:0 0 10px 0; font-size:11px; letter-spacing:2px; color:var(--text-dim);
+    text-transform:uppercase; display:flex; justify-content:space-between; align-items:baseline;
+  }
+  .panel h2 b{color:var(--cyan); font-size:20px; letter-spacing:0; font-weight:600;}
+
+  #scope{width:100%; height:260px; display:block;}
+
+  .readout-row{display:flex; gap:22px; margin-top:8px; flex-wrap:wrap;}
+  .readout{font-size:11px; color:var(--text-dim); letter-spacing:1px;}
+  .readout b{display:block; font-size:19px; color:var(--text); font-weight:600; letter-spacing:0;}
+  .readout.amber b{color:var(--amber);}
+  .readout.green b{color:var(--green);}
+
+  .bar-row{display:flex; align-items:center; gap:10px; margin:9px 0; font-size:11px;}
+  .bar-label{width:78px; flex:none; color:var(--text-dim); text-transform:uppercase; letter-spacing:1px;}
+  .bar-track{flex:1; height:8px; background:#081008; border-radius:2px; overflow:hidden; border:1px solid var(--grid);}
+  .bar-fill{height:100%; border-radius:2px; transition:width .35s ease;}
+  .bar-pct{width:46px; text-align:right; color:var(--text-dim); flex:none;}
+
+  table{width:100%; border-collapse:collapse; font-size:11px;}
+  th{text-align:left; color:var(--text-dim); font-weight:600; letter-spacing:1px;
+     text-transform:uppercase; font-size:10px; padding-bottom:6px; border-bottom:1px solid var(--grid);}
+  td{padding:6px 0; border-bottom:1px solid rgba(27,43,34,.5);}
+  td.ip{color:var(--cyan);}
+  td.val{text-align:right; color:var(--text);}
+  .spark{display:inline-block; height:6px; background:var(--amber); border-radius:1px; margin-left:8px; vertical-align:middle; opacity:.65;}
+
+  footer{margin-top:16px; font-size:10px; color:var(--text-dim); letter-spacing:1px; text-align:center;}
+  footer code{color:var(--text);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <h1>BANDSCOPE</h1>
+      <span>LIVE TRAFFIC OSCILLOSCOPE</span>
+    </div>
+    <div class="conn">
+      <span class="led" id="led"></span>
+      <span class="badge" id="modeBadge">OFFLINE</span>
+      <input id="wsAddr" value="ws://localhost:8765" spellcheck="false">
+      <button id="connectBtn">Connect</button>
+    </div>
+  </header>
+
+  <div class="grid2">
+    <div>
+      <div class="panel">
+        <h2>THROUGHPUT <b id="bwNow">0.00 Mbps</b></h2>
+        <canvas id="scope"></canvas>
+        <div class="readout-row">
+          <div class="readout amber"><b id="peakVal">0.00</b>PEAK MBPS</div>
+          <div class="readout green"><b id="avgVal">0.00</b>AVG MBPS (60s)</div>
+          <div class="readout"><b id="pktVal">0</b>PACKETS / SEC</div>
+          <div class="readout"><b id="totalVal">0 B</b>TOTAL CAPTURED</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:16px;">
+      <div class="panel" style="flex:1;">
+        <h2>PROTOCOL MIX</h2>
+        <div id="protoBars"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px;">
+    <h2>TOP TALKERS <span style="font-size:10px; color:var(--text-dim); text-transform:none; letter-spacing:0;">by source address, current window</span></h2>
+    <table>
+      <thead><tr><th>Address</th><th style="text-align:right;">Bytes</th><th style="text-align:right;">Share</th></tr></thead>
+      <tbody id="talkerBody"><tr><td colspan="3" style="color:var(--text-dim);">Waiting for data…</td></tr></tbody>
+    </table>
+  </div>
+
+  <footer>Backend: <code>python3 tshark_backend.py --interface &lt;iface&gt;</code> &nbsp;·&nbsp; No connection yet? Demo data renders automatically so you can preview the layout.</footer>
+</div>
+
+<script>
+const PROTO_COLORS = ['#ffb300','#39e6d0','#4cff8a','#ff5c5c','#c084fc','#5eb1ff','#f2d94e','#ff8a5c'];
+const HISTORY_LEN = 90; // seconds of scope history
+let history = [];       // {t, bps}
+let protoColorMap = {};
+let colorCursor = 0;
+let ws = null;
+let demoTimer = null;
+let mode = 'offline'; // offline | live | demo
+
+const canvas = document.getElementById('scope');
+const ctx = canvas.getContext('2d');
+function resizeCanvas(){
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+}
+window.addEventListener('resize', resizeCanvas);
+
+function colorFor(proto){
+  if(!protoColorMap[proto]){
+    protoColorMap[proto] = PROTO_COLORS[colorCursor % PROTO_COLORS.length];
+    colorCursor++;
+  }
+  return protoColorMap[proto];
+}
+
+function fmtBytes(n){
+  if(n < 1024) return n + ' B';
+  if(n < 1024*1024) return (n/1024).toFixed(1) + ' KB';
+  if(n < 1024*1024*1024) return (n/1024/1024).toFixed(1) + ' MB';
+  return (n/1024/1024/1024).toFixed(2) + ' GB';
+}
+
+function drawScope(){
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+
+  // graticule
+  ctx.strokeStyle = 'rgba(76,255,138,0.08)';
+  ctx.lineWidth = 1;
+  const cols = 12, rows = 6;
+  for(let i=0;i<=cols;i++){
+    const x = (w/cols)*i;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
+  }
+  for(let i=0;i<=rows;i++){
+    const y = (h/rows)*i;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+  }
+
+  if(history.length < 2) return;
+  const max = Math.max(1, ...history.map(p=>p.bps)) * 1.15;
+  const step = w / (HISTORY_LEN - 1);
+  const startIdx = HISTORY_LEN - history.length;
+
+  // filled area
+  ctx.beginPath();
+  history.forEach((p, i) => {
+    const x = (startIdx + i) * step;
+    const y = h - (p.bps / max) * h;
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.lineTo((startIdx + history.length - 1) * step, h);
+  ctx.lineTo(startIdx*step, h);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0,0,0,h);
+  grad.addColorStop(0, 'rgba(255,179,0,0.28)');
+  grad.addColorStop(1, 'rgba(255,179,0,0.0)');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // glowing trace
+  ctx.beginPath();
+  history.forEach((p, i) => {
+    const x = (startIdx + i) * step;
+    const y = h - (p.bps / max) * h;
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle = '#ffb300';
+  ctx.lineWidth = 2 * devicePixelRatio;
+  ctx.shadowColor = '#ffb300';
+  ctx.shadowBlur = 10;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+}
+
+function renderProtocols(protoBytes){
+  const el = document.getElementById('protoBars');
+  const entries = Object.entries(protoBytes).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const total = entries.reduce((s,[,v])=>s+v, 0) || 1;
+  el.innerHTML = '';
+  entries.forEach(([proto, bytes]) => {
+    const pct = (bytes/total*100);
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = `
+      <div class="bar-label">${proto}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${colorFor(proto)}; box-shadow:0 0 6px ${colorFor(proto)};"></div></div>
+      <div class="bar-pct">${pct.toFixed(0)}%</div>`;
+    el.appendChild(row);
+  });
+  if(entries.length === 0){
+    el.innerHTML = '<div style="color:var(--text-dim); font-size:11px;">No traffic yet…</div>';
+  }
+}
+
+function renderTalkers(talkers){
+  const body = document.getElementById('talkerBody');
+  if(!talkers || talkers.length === 0){
+    body.innerHTML = '<tr><td colspan="3" style="color:var(--text-dim);">No traffic yet…</td></tr>';
+    return;
+  }
+  const total = talkers.reduce((s,[,v])=>s+v,0) || 1;
+  body.innerHTML = talkers.map(([ip, bytes]) => {
+    const pct = (bytes/total*100);
+    return `<tr>
+      <td class="ip">${ip}</td>
+      <td class="val">${fmtBytes(bytes)}</td>
+      <td class="val">${pct.toFixed(0)}%<span class="spark" style="width:${Math.max(4,pct)}px;"></span></td>
+    </tr>`;
+  }).join('');
+}
+
+let totalCaptured = 0;
+let peakBps = 0;
+
+function applyUpdate(msg){
+  totalCaptured += msg.bytes || 0;
+  const bps = msg.bandwidth_bps || 0;
+  peakBps = Math.max(peakBps, bps);
+
+  history.push({t: msg.timestamp, bps});
+  if(history.length > HISTORY_LEN) history.shift();
+
+  const avg = history.slice(-60).reduce((s,p)=>s+p.bps,0) / Math.min(60, history.length);
+
+  document.getElementById('bwNow').textContent = (bps/1e6).toFixed(2) + ' Mbps';
+  document.getElementById('peakVal').textContent = (peakBps/1e6).toFixed(2);
+  document.getElementById('avgVal').textContent = (avg/1e6).toFixed(2);
+  document.getElementById('pktVal').textContent = msg.packets ?? 0;
+  document.getElementById('totalVal').textContent = fmtBytes(totalCaptured);
+
+  renderProtocols(msg.protocols || {});
+  renderTalkers(msg.top_talkers || []);
+  drawScope();
+}
+
+function setMode(newMode){
+  mode = newMode;
+  const led = document.getElementById('led');
+  const badge = document.getElementById('modeBadge');
+  led.className = 'led';
+  badge.className = 'badge';
+  if(mode === 'live'){ led.classList.add('live'); badge.textContent='LIVE'; badge.classList.add('on'); }
+  else if(mode === 'demo'){ led.classList.add('demo'); badge.textContent='DEMO DATA'; badge.classList.add('on'); }
+  else { badge.textContent='OFFLINE'; }
+}
+
+function startDemo(){
+  if(demoTimer) return;
+  setMode('demo');
+  const protos = ['TCP','TLSv1.3','QUIC','DNS','HTTP2','UDP'];
+  let phase = 0;
+  demoTimer = setInterval(() => {
+    phase += 0.25;
+    const base = 18e6 + Math.sin(phase)*9e6 + Math.random()*4e6;
+    const protoBytes = {};
+    protos.forEach(p => { protoBytes[p] = Math.random() * base/8; });
+    const talkers = Array.from({length:5}, (_,i) => [
+      `10.0.${i}.${(Math.random()*250|0)+1}`, Math.random()*base/8
+    ]).sort((a,b)=>b[1]-a[1]);
+    applyUpdate({
+      timestamp: Date.now()/1000,
+      bandwidth_bps: Math.max(0, base),
+      bytes: Math.max(0, base/8),
+      packets: Math.floor(200 + Math.random()*400),
+      protocols: protoBytes,
+      top_talkers: talkers,
+    });
+  }, 1000);
+}
+function stopDemo(){
+  if(demoTimer){ clearInterval(demoTimer); demoTimer = null; }
+}
+
+function connect(){
+  const addr = document.getElementById('wsAddr').value.trim();
+  if(!addr) return;
+  stopDemo();
+  history = []; totalCaptured = 0; peakBps = 0;
+  try{ ws = new WebSocket(addr); } catch(e){ startDemo(); return; }
+
+  const fallbackTimer = setTimeout(() => {
+    if(mode !== 'live'){ ws && ws.close(); startDemo(); }
+  }, 3000);
+
+  ws.onopen = () => { clearTimeout(fallbackTimer); setMode('live'); };
+  ws.onmessage = (ev) => {
+    try{ applyUpdate(JSON.parse(ev.data)); } catch(e){ /* ignore malformed frame */ }
+  };
+  ws.onclose = () => { if(mode==='live') startDemo(); };
+  ws.onerror = () => { clearTimeout(fallbackTimer); ws.close(); startDemo(); };
+}
+
+document.getElementById('connectBtn').addEventListener('click', connect);
+resizeCanvas();
+drawScope();
+startDemo(); // preview immediately; connect() takes over once the user clicks Connect
+</script>
+</body>
+</html>
